@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prueba de conexión RUBO HQ.</title>
+<style>
+  body{margin:0;padding:16px;background:#0A0A0B;color:#F2F2F4;font:16px -apple-system,Segoe UI,sans-serif}
+  h1{font-size:20px;margin:0 0 4px}
+  p{color:#9A9AA3;font-size:14px;margin:4px 0 12px}
+  input{width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #333;background:#141415;color:#F2F2F4;font-size:15px}
+  button{display:block;width:100%;margin-top:10px;padding:14px;border-radius:14px;border:1px solid #444;background:#1c1c1e;color:#F2F2F4;font-size:16px}
+  .r{margin-top:6px;padding:10px 12px;border-radius:12px;background:#141415;font-size:14px;white-space:pre-wrap;word-break:break-word}
+  .ok{border-left:4px solid #3DDC84}.mal{border-left:4px solid #FF5A5F}
+</style>
+</head>
+<body>
+<h1>Prueba de conexión</h1>
+<p>No usa credenciales ni permisos. Pega la dirección que termina en /exec.</p>
+<input id="url" placeholder="https://script.google.com/macros/s/.../exec" autocapitalize="off" autocorrect="off">
+<p id="entorno"></p>
+<button onclick="t1()">1. GET con fetch</button><div id="o1"></div>
+<button onclick="t2()">2. POST pequeño (texto plano)</button><div id="o2"></div>
+<button onclick="t3()">3. POST de 3 KB (como un token)</button><div id="o3"></div>
+<button onclick="t4()">4. POST como application/json (se espera fallo)</button><div id="o4"></div>
+<button onclick="t5()">5. Método alternativo (etiqueta script)</button><div id="o5"></div>
+<script>
+const $ = id => document.getElementById(id);
+$('entorno').textContent = 'Navegador: ' + navigator.userAgent + ' · Modo aplicación: ' +
+  ((window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches) ? 'sí' : 'no');
+function url() { const u = $('url').value.trim(); if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(u)) throw new Error('La dirección no tiene el formato esperado'); return u; }
+function mostrar(id, ok, texto) { $(id).innerHTML = ''; const d = document.createElement('div'); d.className = 'r ' + (ok ? 'ok' : 'mal'); d.textContent = (ok ? 'FUNCIONA · ' : 'FALLA · ') + texto; $(id).appendChild(d); }
+async function ejecutar(id, f) {
+  const t0 = performance.now();
+  try { const datos = await f(); mostrar(id, true, Math.round(performance.now() - t0) + ' ms · ' + JSON.stringify(datos)); }
+  catch (e) { mostrar(id, false, Math.round(performance.now() - t0) + ' ms · ' + (e && e.name) + ': ' + (e && e.message)); }
+}
+async function leer(r) { const t = await r.text(); try { return JSON.parse(t); } catch (e) { throw new Error('Respuesta no válida (empieza por: ' + t.slice(0, 60) + ')'); } }
+const t1 = () => ejecutar('o1', async () => leer(await fetch(url(), { method: 'GET', redirect: 'follow' })));
+const t2 = () => ejecutar('o2', async () => leer(await fetch(url(), { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ hola: 'mundo' }) })));
+const t3 = () => ejecutar('o3', async () => leer(await fetch(url(), { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: 'x'.repeat(3000) }) })));
+const t4 = () => ejecutar('o4', async () => leer(await fetch(url(), { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'application/json' }, body: '{}' })));
+const t5 = () => ejecutar('o5', () => new Promise((resolve, reject) => {
+  const nombre = 'cb' + Date.now(); const s = document.createElement('script');
+  const fin = setTimeout(() => { s.remove(); reject(new Error('Sin respuesta en 15 s')); }, 15000);
+  window[nombre] = d => { clearTimeout(fin); s.remove(); resolve(d); };
+  s.onerror = () => { clearTimeout(fin); reject(new Error('No se pudo cargar el script')); };
+  s.src = url() + '?callback=' + nombre; document.body.appendChild(s);
+}));
+</script>
+</body>
+</html>
